@@ -4,5 +4,6 @@ public enum GuaranteeStatus
 {
     Pending,
     Approved,
-    Rejected
+    Rejected,
+    Refunded     // ← new status for refund flow
 }

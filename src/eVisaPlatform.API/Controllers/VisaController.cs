@@ -6,6 +6,10 @@ using System.Security.Claims;
 
 namespace eVisaPlatform.API.Controllers;
 
+/// <summary>
+/// Visa application lifecycle: apply, track, approve/reject.
+/// Route convention: /api/visa
+/// </summary>
 [ApiController]
 [Route("api/visa")]
 [Authorize]
@@ -13,46 +17,74 @@ namespace eVisaPlatform.API.Controllers;
 public class VisaController : ControllerBase
 {
     private readonly IVisaApplicationService _visaService;
+    private readonly IVisaGuaranteeService _guaranteeService;
 
-    public VisaController(IVisaApplicationService visaService)
+    public VisaController(
+        IVisaApplicationService visaService,
+        IVisaGuaranteeService guaranteeService)
     {
-        _visaService = visaService;
+        _visaService    = visaService;
+        _guaranteeService = guaranteeService;
     }
 
+    // ── Helpers ───────────────────────────────────────────────────────────────
     private Guid CurrentUserId =>
-        Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ??
-                   User.FindFirstValue("sub") ?? Guid.Empty.ToString());
+        Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
+                   ?? User.FindFirstValue("sub")
+                   ?? Guid.Empty.ToString());
 
     private string CurrentUserEmail =>
-        User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email") ?? string.Empty;
+        User.FindFirstValue(ClaimTypes.Email)
+        ?? User.FindFirstValue("email")
+        ?? string.Empty;
 
-    /// <summary>Get all visa applications (Admin/Employee)</summary>
+    private bool IsAdminOrEmployee =>
+        User.IsInRole("Admin") || User.IsInRole("Employee");
+
+    // ── Admin: list all ───────────────────────────────────────────────────────
+    /// <summary>Get all visa applications [Admin/Employee only]</summary>
     [HttpGet]
-    [Authorize(Policy = "AdminOrEmployee")]
+    [Authorize(Roles = "Admin,Employee")]
     public async Task<IActionResult> GetAll()
     {
         var result = await _visaService.GetAllAsync();
         return Ok(result);
     }
 
-    /// <summary>Get visa application by ID</summary>
+    // ── User: my own requests ─────────────────────────────────────────────────
+    /// <summary>Get the authenticated user's own visa applications</summary>
+    [HttpGet("my-requests")]
+    public async Task<IActionResult> GetMyRequests()
+    {
+        var result = await _visaService.GetMyRequestsAsync(CurrentUserId);
+        return Ok(result);
+    }
+
+    // ── GET single (owner or admin) ───────────────────────────────────────────
+    /// <summary>Get a single visa application by ID — owner or Admin/Employee only</summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = "AdminOrEmployee")]
     public async Task<IActionResult> GetById(Guid id)
     {
-        var result = await _visaService.GetByIdAsync(id);
+        var result = await _visaService.GetByIdAsync(id, CurrentUserId, IsAdminOrEmployee);
         return result.Success ? Ok(result) : NotFound(result);
     }
 
+    // ── APPLY ─────────────────────────────────────────────────────────────────
     /// <summary>Submit a new visa application</summary>
-    [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateVisaApplicationDto dto)
+    [HttpPost("apply")]
+    public async Task<IActionResult> Apply([FromBody] CreateVisaApplicationDto dto)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
         var result = await _visaService.CreateAsync(CurrentUserId, dto);
-        return result.Success ? CreatedAtAction(nameof(GetById), new { id = result.Data!.Id }, result) : BadRequest(result);
+        return result.Success
+            ? CreatedAtAction(nameof(GetById), new { id = result.Data!.Id }, result)
+            : BadRequest(result);
     }
 
-    /// <summary>Update an existing visa application (owner only, Pending status)</summary>
+    // ── UPDATE ────────────────────────────────────────────────────────────────
+    /// <summary>Update a Pending visa application [Owner only]</summary>
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateVisaApplicationDto dto)
     {
@@ -60,37 +92,35 @@ public class VisaController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
-    /// <summary>Approve a visa application (Admin/Employee)</summary>
+    // ── APPROVE (Admin/Employee) ──────────────────────────────────────────────
+    /// <summary>Approve a visa application [Admin/Employee only]</summary>
     [HttpPut("{id:guid}/approve")]
-    [Authorize(Policy = "AdminOrEmployee")]
+    [Authorize(Roles = "Admin,Employee")]
     public async Task<IActionResult> Approve(Guid id, [FromBody] ReviewVisaApplicationDto dto)
     {
         var result = await _visaService.ApproveAsync(id, CurrentUserEmail, dto);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
-    /// <summary>Reject a visa application (Admin/Employee)</summary>
+    // ── REJECT (Admin/Employee) ───────────────────────────────────────────────
+    /// <summary>Reject a visa application [Admin/Employee only]</summary>
     [HttpPut("{id:guid}/reject")]
-    [Authorize(Policy = "AdminOrEmployee")]
+    [Authorize(Roles = "Admin,Employee")]
     public async Task<IActionResult> Reject(Guid id, [FromBody] ReviewVisaApplicationDto dto)
     {
         var result = await _visaService.RejectAsync(id, CurrentUserEmail, dto);
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
-    /// <summary>
-    /// GET /api/visa/applications/{id}/status
-    /// Lightweight status check for an applicant to track their application progress.
-    /// Returns current status, submission date, and review date without full details.
-    /// </summary>
-    [HttpGet("applications/{id:guid}/status")]
+    // ── STATUS (public lightweight check for applicant) ───────────────────────
+    /// <summary>Lightweight status check for an applicant — returns status, dates, notes</summary>
+    [HttpGet("{id:guid}/status")]
     public async Task<IActionResult> GetStatus(Guid id)
     {
-        // Reuse the existing service method; extract only status-relevant fields
-        var result = await _visaService.GetByIdAsync(id);
+        var result = await _visaService.GetByIdAsync(id, CurrentUserId, IsAdminOrEmployee);
         if (!result.Success) return NotFound(result);
 
-        var status = new
+        return Ok(new
         {
             result.Data!.Id,
             result.Data.Status,
@@ -98,7 +128,24 @@ public class VisaController : ControllerBase
             result.Data.ReviewDate,
             result.Data.ReviewedBy,
             result.Data.Notes
-        };
-        return Ok(status);
+        });
+    }
+
+    // ── GUARANTEE ─────────────────────────────────────────────────────────────
+
+    /// <summary>Add a guarantee to a visa application [Owner only]</summary>
+    [HttpPost("{id:guid}/add-guarantee")]
+    public async Task<IActionResult> AddGuarantee(Guid id)
+    {
+        var result = await _guaranteeService.AddGuaranteeToVisaAsync(id, CurrentUserId);
+        return CreatedAtAction(nameof(GetById), new { id }, result);
+    }
+
+    /// <summary>Request a refund on the guarantee when visa is Rejected [Owner only]</summary>
+    [HttpPost("{id:guid}/refund")]
+    public async Task<IActionResult> RequestRefund(Guid id)
+    {
+        var result = await _guaranteeService.RequestRefundAsync(id, CurrentUserId);
+        return Ok(result);
     }
 }

@@ -5,8 +5,8 @@ namespace eVisaPlatform.Application.Interfaces;
 
 public interface IAuthService
 {
-    Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginDto dto);
-    Task<ApiResponse<LoginResponseDto>> RefreshTokenAsync(RefreshTokenDto dto);
+    Task<ApiResponse<AuthResponseDto>> RegisterAsync(RegisterDto dto);
+    Task<ApiResponse<AuthResponseDto>> LoginAsync(LoginDto dto);
+    Task<ApiResponse<AuthResponseDto>> RefreshTokenAsync(RefreshTokenDto dto);
     Task<ApiResponse> LogoutAsync(LogoutDto dto);
-    Task<ApiResponse<RegisterResponseDto>> RegisterAsync(RegisterDto dto);
 }

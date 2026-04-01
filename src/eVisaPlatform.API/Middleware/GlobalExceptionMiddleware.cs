@@ -4,14 +4,21 @@ using System.Text.Json;
 
 namespace eVisaPlatform.API.Middleware;
 
+/// <summary>
+/// Global unhandled exception handler — maps domain exception types to
+/// appropriate HTTP status codes so service methods never need to return
+/// HTTP concerns directly.
+/// </summary>
 public class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
 
-    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
+    public GlobalExceptionMiddleware(
+        RequestDelegate next,
+        ILogger<GlobalExceptionMiddleware> logger)
     {
-        _next = next;
+        _next   = next;
         _logger = logger;
     }
 
@@ -23,7 +30,9 @@ public class GlobalExceptionMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
+            _logger.LogError(ex, "Unhandled exception on {Method} {Path}: {Message}",
+                context.Request.Method, context.Request.Path, ex.Message);
+
             await HandleExceptionAsync(context, ex);
         }
     }
@@ -34,16 +43,32 @@ public class GlobalExceptionMiddleware
 
         var (statusCode, message) = exception switch
         {
-            UnauthorizedAccessException => (HttpStatusCode.Unauthorized, "Unauthorized access."),
-            KeyNotFoundException => (HttpStatusCode.NotFound, exception.Message),
-            ArgumentException => (HttpStatusCode.BadRequest, exception.Message),
-            _ => (HttpStatusCode.InternalServerError, "An internal server error occurred.")
+            // 400 Bad Request
+            ArgumentException or
+            ArgumentNullException or
+            InvalidOperationException       => (HttpStatusCode.BadRequest,   exception.Message),
+
+            // 401 Unauthorized
+            UnauthorizedAccessException     => (HttpStatusCode.Unauthorized, "You are not authorised to perform this action."),
+
+            // 403 Forbidden  (use a custom type if you add it)
+            // ForbiddenException           => (HttpStatusCode.Forbidden, exception.Message),
+
+            // 404 Not Found
+            KeyNotFoundException            => (HttpStatusCode.NotFound,     exception.Message),
+
+            // 409 Conflict (duplicate resources etc.)
+            // ConflictException            => (HttpStatusCode.Conflict, exception.Message),
+
+            // 500 fall-through — hide internal detail from client
+            _                               => (HttpStatusCode.InternalServerError,
+                                                "An unexpected error occurred. Please try again later.")
         };
 
         context.Response.StatusCode = (int)statusCode;
 
-        var response = ApiResponse.Fail(message, new List<string> { exception.Message });
-        var json = JsonSerializer.Serialize(response, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        await context.Response.WriteAsync(json);
+        var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var response    = ApiResponse.Fail(message);
+        await context.Response.WriteAsync(JsonSerializer.Serialize(response, jsonOptions));
     }
 }

@@ -25,12 +25,12 @@ public class PaymentService : IPaymentService
     {
         // 1. Verify the linked application exists
         var app = await _unitOfWork.VisaApplications.GetByIdAsync(dto.ApplicationId)
-            ?? throw new Exception("Visa application not found.");
+            ?? throw new KeyNotFoundException("Visa application not found.");
 
         // 2. Prevent duplicate payment for same application (optional business rule)
         var existing = await _unitOfWork.Payments.GetByApplicationIdAsync(dto.ApplicationId);
         if (existing.Any(p => p.Status == PaymentStatus.Paid))
-            throw new Exception("A successful payment already exists for this application.");
+            throw new InvalidOperationException("A successful payment already exists for this application.");
 
         // 3. Create payment record
         var payment = new Payment
@@ -63,7 +63,7 @@ public class PaymentService : IPaymentService
     public async Task<PaymentResponseDto> GetByIdAsync(Guid id)
     {
         var payment = await _unitOfWork.Payments.GetByIdAsync(id)
-            ?? throw new Exception("Payment not found.");
+            ?? throw new KeyNotFoundException("Payment not found.");
         return _mapper.Map<PaymentResponseDto>(payment);
     }
 

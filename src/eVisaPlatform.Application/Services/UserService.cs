@@ -3,8 +3,6 @@ using eVisaPlatform.Application.Common;
 using eVisaPlatform.Application.DTOs.User;
 using eVisaPlatform.Application.Interfaces;
 using eVisaPlatform.Domain.Entities;
-using eVisaPlatform.Domain.Enums;
-using Microsoft.AspNetCore.Identity;
 
 namespace eVisaPlatform.Application.Services;
 
@@ -12,19 +10,20 @@ public class UserService : IUserService
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
-    private readonly IPasswordHasher<User> _passwordHasher;
+    private readonly IPasswordService _passwordService;
 
-    public UserService(IUnitOfWork unitOfWork, IMapper mapper, IPasswordHasher<User> passwordHasher)
+    public UserService(IUnitOfWork unitOfWork, IMapper mapper, IPasswordService passwordService)
     {
-        _unitOfWork = unitOfWork;
-        _mapper = mapper;
-        _passwordHasher = passwordHasher;
+        _unitOfWork      = unitOfWork;
+        _mapper          = mapper;
+        _passwordService = passwordService;
     }
 
     public async Task<ApiResponse<IEnumerable<UserResponseDto>>> GetAllUsersAsync()
     {
         var users = await _unitOfWork.Users.GetAllAsync();
-        return ApiResponse<IEnumerable<UserResponseDto>>.Ok(_mapper.Map<IEnumerable<UserResponseDto>>(users));
+        return ApiResponse<IEnumerable<UserResponseDto>>.Ok(
+            _mapper.Map<IEnumerable<UserResponseDto>>(users));
     }
 
     public async Task<ApiResponse<UserResponseDto>> GetUserByIdAsync(Guid id)
@@ -42,17 +41,18 @@ public class UserService : IUserService
 
         var user = new User
         {
-            Id = Guid.NewGuid(),
-            FullName = dto.FullName,
-            Email = dto.Email,
-            Role = dto.Role,
-            CreatedAt = DateTime.UtcNow
+            Id           = Guid.NewGuid(),
+            FullName     = dto.FullName.Trim(),
+            Email        = dto.Email.Trim().ToLowerInvariant(),
+            Role         = dto.Role,
+            CreatedAt    = DateTime.UtcNow,
+            PasswordHash = _passwordService.HashPassword(dto.Password)
         };
-        user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
 
         await _unitOfWork.Users.AddAsync(user);
         await _unitOfWork.SaveChangesAsync();
-        return ApiResponse<UserResponseDto>.Ok(_mapper.Map<UserResponseDto>(user), "User created successfully.");
+        return ApiResponse<UserResponseDto>.Ok(
+            _mapper.Map<UserResponseDto>(user), "User created successfully.");
     }
 
     public async Task<ApiResponse> DeleteUserAsync(Guid id)

@@ -1,9 +1,2 @@
-namespace eVisaPlatform.Application.DTOs.Consultants;
-
-public class TravelConsultantResponseDto
-{
-    public Guid Id { get; set; }
-    public string FullName { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
-    public string Phone { get; set; } = string.Empty;
-}
+// All Consultant DTOs consolidated into CreateTravelConsultantDto.cs
+// This file is intentionally empty to avoid duplicate class definitions.

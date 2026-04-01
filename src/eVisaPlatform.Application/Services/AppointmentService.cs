@@ -25,19 +25,19 @@ public class AppointmentService : IAppointmentService
     {
         // 1. Validate application ownership
         var app = await _unitOfWork.VisaApplications.GetByIdAsync(dto.ApplicationId)
-            ?? throw new Exception("Visa application not found.");
+            ?? throw new KeyNotFoundException("Visa application not found.");
 
         if (app.UserId != userId)
             throw new UnauthorizedAccessException("You do not own this application.");
 
         // 2. Ensure appointment is in the future
         if (dto.ScheduledAt <= DateTime.UtcNow)
-            throw new Exception("Appointment must be scheduled for a future date/time.");
+            throw new ArgumentException("Appointment must be scheduled for a future date/time.");
 
         // 3. Prevent duplicate active appointments for the same application
         var existing = await _unitOfWork.Appointments.GetByApplicationIdAsync(dto.ApplicationId);
         if (existing.Any(a => a.Status == AppointmentStatus.Scheduled))
-            throw new Exception("An active appointment already exists for this application.");
+            throw new InvalidOperationException("An active appointment already exists for this application.");
 
         var appointment = new Appointment
         {
@@ -61,7 +61,7 @@ public class AppointmentService : IAppointmentService
     public async Task<AppointmentResponseDto> GetByIdAsync(Guid id)
     {
         var appt = await _unitOfWork.Appointments.GetByIdAsync(id)
-            ?? throw new Exception("Appointment not found.");
+            ?? throw new KeyNotFoundException("Appointment not found.");
         return _mapper.Map<AppointmentResponseDto>(appt);
     }
 
@@ -72,14 +72,14 @@ public class AppointmentService : IAppointmentService
     public async Task CancelAsync(Guid userId, Guid appointmentId, bool isAdmin = false)
     {
         var appt = await _unitOfWork.Appointments.GetByIdAsync(appointmentId)
-            ?? throw new Exception("Appointment not found.");
+            ?? throw new KeyNotFoundException("Appointment not found.");
 
         // Access check: must be owner or admin
         if (!isAdmin && appt.UserId != userId)
             throw new UnauthorizedAccessException("You are not authorized to cancel this appointment.");
 
         if (appt.Status == AppointmentStatus.Cancelled)
-            throw new Exception("Appointment is already cancelled.");
+            throw new InvalidOperationException("Appointment is already cancelled.");
 
         appt.Status = AppointmentStatus.Cancelled;
         _unitOfWork.Appointments.Update(appt);

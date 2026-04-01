@@ -5,19 +5,22 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace eVisaPlatform.API.Controllers;
 
-[Route("api/[controller]")]
+/// <summary>
+/// Admin-facing guarantee management dashboard.
+/// User-facing guarantee creation/refund endpoints live on /api/visa/{id}/add-guarantee and /api/visa/{id}/refund
+/// </summary>
+[Route("api/guarantee")]
 [ApiController]
 [Authorize(Roles = "Admin,Employee")]
+[Produces("application/json")]
 public class GuaranteeController : ControllerBase
 {
     private readonly IVisaGuaranteeService _guaranteeService;
 
     public GuaranteeController(IVisaGuaranteeService guaranteeService)
-    {
-        _guaranteeService = guaranteeService;
-    }
+        => _guaranteeService = guaranteeService;
 
-    /// <summary>Get all guarantee requests</summary>
+    /// <summary>Get all guarantee requests [Admin/Employee]</summary>
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -25,7 +28,7 @@ public class GuaranteeController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>Get a specific guarantee request by ID</summary>
+    /// <summary>Get a guarantee request by ID [Admin/Employee]</summary>
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -33,29 +36,25 @@ public class GuaranteeController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost]
-    public async Task<IActionResult> CreateGuaranteeRequest([FromBody] Guid applicationId)
-    {
-        var guarantee = await _guaranteeService.CreateGuaranteeRequestAsync(applicationId);
-        return Ok(guarantee);
-    }
-
-    [HttpPut("{id}/evaluate")]
+    /// <summary>Set risk score and notes on a guarantee [Admin/Employee]</summary>
+    [HttpPut("{id:guid}/evaluate")]
     public async Task<IActionResult> EvaluateRisk(Guid id, [FromBody] EvaluateGuaranteeDto dto)
     {
-        var evaluate = await _guaranteeService.EvaluateRiskAsync(id, dto);
-        return Ok(evaluate);
+        var result = await _guaranteeService.EvaluateRiskAsync(id, dto);
+        return Ok(result);
     }
 
-    [HttpPut("{id}/approve")]
-    public async Task<IActionResult> ApproveGuarantee(Guid id)
+    /// <summary>Approve a guarantee request [Admin/Employee]</summary>
+    [HttpPut("{id:guid}/approve")]
+    public async Task<IActionResult> Approve(Guid id)
     {
         await _guaranteeService.ApproveGuaranteeAsync(id);
         return NoContent();
     }
 
-    [HttpPut("{id}/reject")]
-    public async Task<IActionResult> RejectGuarantee(Guid id)
+    /// <summary>Reject a guarantee request [Admin/Employee]</summary>
+    [HttpPut("{id:guid}/reject")]
+    public async Task<IActionResult> Reject(Guid id)
     {
         await _guaranteeService.RejectGuaranteeAsync(id);
         return NoContent();

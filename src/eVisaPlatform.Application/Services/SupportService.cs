@@ -44,9 +44,10 @@ public class SupportService : ISupportService
 
     public async Task<TicketReplyResponseDto> AddReplyAsync(Guid userId, Guid ticketId, CreateTicketReplyDto dto)
     {
-        var ticket = await _unitOfWork.SupportTickets.GetByIdAsync(ticketId);
-        if (ticket == null || (ticket.UserId != userId && !await IsUserAdmin(userId)))
-            throw new Exception("Ticket not found or unauthorized.");
+        var ticket = await _unitOfWork.SupportTickets.GetByIdAsync(ticketId)
+            ?? throw new KeyNotFoundException("Support ticket not found.");
+        if (ticket.UserId != userId && !await IsUserAdmin(userId))
+            throw new UnauthorizedAccessException("You are not authorized to reply to this ticket.");
 
         var reply = new TicketReply
         {
@@ -70,9 +71,10 @@ public class SupportService : ISupportService
 
     public async Task CloseTicketAsync(Guid userId, Guid ticketId)
     {
-        var ticket = await _unitOfWork.SupportTickets.GetByIdAsync(ticketId);
-        if (ticket == null || (ticket.UserId != userId && !await IsUserAdmin(userId)))
-            throw new Exception("Ticket not found or unauthorized.");
+        var ticket = await _unitOfWork.SupportTickets.GetByIdAsync(ticketId)
+            ?? throw new KeyNotFoundException("Support ticket not found.");
+        if (ticket.UserId != userId && !await IsUserAdmin(userId))
+            throw new UnauthorizedAccessException("You are not authorized to close this ticket.");
 
         ticket.Status = TicketStatus.Closed;
         _unitOfWork.SupportTickets.Update(ticket);

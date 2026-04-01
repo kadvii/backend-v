@@ -11,7 +11,7 @@ public class UserRepository : GenericRepository<User>, IUserRepository
     public UserRepository(AppDbContext context) : base(context) { }
 
     public async Task<User?> GetByEmailAsync(string email)
-        => await _dbSet.FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower());
+        => await _dbSet.AsNoTracking().FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower());
 
     public async Task<bool> EmailExistsAsync(string email)
         => await _dbSet.AnyAsync(u => u.Email.ToLower() == email.ToLower());
@@ -22,10 +22,19 @@ public class VisaApplicationRepository : GenericRepository<VisaApplication>, IVi
     public VisaApplicationRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<VisaApplication>> GetAllWithDetailsAsync()
-        => await _dbSet.Include(v => v.User).Include(v => v.Documents).ToListAsync();
+        => await _dbSet.AsNoTracking().Include(v => v.User).Include(v => v.Documents).ToListAsync();
 
     public async Task<VisaApplication?> GetByIdWithDetailsAsync(Guid id)
         => await _dbSet.Include(v => v.User).Include(v => v.Documents).FirstOrDefaultAsync(v => v.Id == id);
+
+    public async Task<IEnumerable<VisaApplication>> GetByUserIdAsync(Guid userId)
+        => await _dbSet
+            .AsNoTracking()
+            .Include(v => v.User)
+            .Include(v => v.Documents)
+            .Where(v => v.UserId == userId)
+            .OrderByDescending(v => v.SubmissionDate)
+            .ToListAsync();
 }
 
 public class DocumentRepository : GenericRepository<Document>, IDocumentRepository
@@ -33,7 +42,7 @@ public class DocumentRepository : GenericRepository<Document>, IDocumentReposito
     public DocumentRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<Document>> GetByApplicationIdAsync(Guid applicationId)
-        => await _dbSet.Where(d => d.ApplicationId == applicationId).ToListAsync();
+        => await _dbSet.AsNoTracking().Where(d => d.ApplicationId == applicationId).ToListAsync();
 }
 
 public class RefreshTokenRepository : GenericRepository<RefreshToken>, IRefreshTokenRepository
@@ -55,7 +64,7 @@ public class NotificationRepository : GenericRepository<Notification>, INotifica
     public NotificationRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<Notification>> GetByUserIdAsync(Guid userId)
-        => await _dbSet.Where(n => n.UserId == userId).OrderByDescending(n => n.CreatedAt).ToListAsync();
+        => await _dbSet.AsNoTracking().Where(n => n.UserId == userId).OrderByDescending(n => n.CreatedAt).ToListAsync();
 }
 
 public class FamilyMemberRepository : GenericRepository<FamilyMember>, IFamilyMemberRepository
@@ -63,7 +72,7 @@ public class FamilyMemberRepository : GenericRepository<FamilyMember>, IFamilyMe
     public FamilyMemberRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<FamilyMember>> GetByApplicationIdAsync(Guid applicationId)
-        => await _dbSet.Where(f => f.ApplicationId == applicationId).ToListAsync();
+        => await _dbSet.AsNoTracking().Where(f => f.ApplicationId == applicationId).ToListAsync();
 }
 
 public class SupportTicketRepository : GenericRepository<SupportTicket>, ISupportTicketRepository
@@ -71,10 +80,10 @@ public class SupportTicketRepository : GenericRepository<SupportTicket>, ISuppor
     public SupportTicketRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<SupportTicket>> GetByUserIdAsync(Guid userId)
-        => await _dbSet.Where(t => t.UserId == userId).OrderByDescending(t => t.CreatedAt).ToListAsync();
+        => await _dbSet.AsNoTracking().Where(t => t.UserId == userId).OrderByDescending(t => t.CreatedAt).ToListAsync();
 
     public async Task<SupportTicket?> GetByIdWithRepliesAsync(Guid id)
-        => await _dbSet.Include(t => t.Replies).FirstOrDefaultAsync(t => t.Id == id);
+        => await _dbSet.AsNoTracking().Include(t => t.Replies).FirstOrDefaultAsync(t => t.Id == id);
 }
 
 public class TicketReplyRepository : GenericRepository<TicketReply>, ITicketReplyRepository
@@ -97,7 +106,7 @@ public class GuaranteeRequestRepository : GenericRepository<GuaranteeRequest>, I
     public GuaranteeRequestRepository(AppDbContext context) : base(context) { }
 
     public async Task<GuaranteeRequest?> GetByApplicationIdAsync(Guid applicationId)
-        => await _dbSet.FirstOrDefaultAsync(g => g.ApplicationId == applicationId);
+        => await _dbSet.AsNoTracking().FirstOrDefaultAsync(g => g.ApplicationId == applicationId);
 }
 
 // ── New Repositories ──────────────────────────────────────────────────────────
@@ -107,11 +116,11 @@ public class PaymentRepository : GenericRepository<Payment>, IPaymentRepository
     public PaymentRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<Payment>> GetByApplicationIdAsync(Guid applicationId)
-        => await _dbSet.Where(p => p.ApplicationId == applicationId)
+        => await _dbSet.AsNoTracking().Where(p => p.ApplicationId == applicationId)
                        .OrderByDescending(p => p.CreatedAt).ToListAsync();
 
     public async Task<IEnumerable<Payment>> GetByUserIdAsync(Guid userId)
-        => await _dbSet.Where(p => p.UserId == userId)
+        => await _dbSet.AsNoTracking().Where(p => p.UserId == userId)
                        .OrderByDescending(p => p.CreatedAt).ToListAsync();
 }
 
@@ -120,11 +129,11 @@ public class AppointmentRepository : GenericRepository<Appointment>, IAppointmen
     public AppointmentRepository(AppDbContext context) : base(context) { }
 
     public async Task<IEnumerable<Appointment>> GetByApplicationIdAsync(Guid applicationId)
-        => await _dbSet.Where(a => a.ApplicationId == applicationId)
+        => await _dbSet.AsNoTracking().Where(a => a.ApplicationId == applicationId)
                        .OrderByDescending(a => a.ScheduledAt).ToListAsync();
 
     public async Task<IEnumerable<Appointment>> GetByUserIdAsync(Guid userId)
-        => await _dbSet.Where(a => a.UserId == userId)
+        => await _dbSet.AsNoTracking().Where(a => a.UserId == userId)
                        .OrderByDescending(a => a.ScheduledAt).ToListAsync();
 }
 
@@ -161,7 +170,8 @@ public class AuditLogRepository : GenericRepository<AuditLog>, IAuditLogReposito
         var page     = Math.Max(1, filter.Page);
         var pageSize = Math.Clamp(filter.PageSize, 1, 200);
 
-        return await query.OrderByDescending(l => l.CreatedAt)
+        return await query.AsNoTracking()
+                          .OrderByDescending(l => l.CreatedAt)
                           .Skip((page - 1) * pageSize)
                           .Take(pageSize)
                           .ToListAsync();

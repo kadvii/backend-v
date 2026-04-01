@@ -22,6 +22,7 @@ public interface IVisaApplicationRepository : IGenericRepository<VisaApplication
 {
     Task<IEnumerable<VisaApplication>> GetAllWithDetailsAsync();
     Task<VisaApplication?> GetByIdWithDetailsAsync(Guid id);
+    Task<IEnumerable<VisaApplication>> GetByUserIdAsync(Guid userId);
 }
 
 public interface IDocumentRepository : IGenericRepository<Document>
